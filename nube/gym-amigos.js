@@ -15,7 +15,7 @@ window.alCelulares = r => {
   if (r.amigos) { AM = r.amigos; localStorage.setItem('amigos-cache', JSON.stringify(AM)); if (typeof aplicaCambios === 'function') aplicaCambios(); }
   if (AM && AM.aviso) { toast(AM.aviso); AM.aviso = ''; }
   const f = alLlegarAmigos; alLlegarAmigos = null; if (f) f();
-  if ($('hAmigos') && !pilaPanel.length) $('hAmigos').innerHTML = tarjetaAmigos();
+  if ($('hAmigos') && !pilaPanel.length) { $('hAmigos').innerHTML = tarjetaAmigos(); if (typeof refrescaRankMarcas === 'function') refrescaRankMarcas(); }
 };
 const conectado = () => !!cuentaDe().conectada;
 function pedirAmigos(accion, luego) {
@@ -50,14 +50,14 @@ function tarjetaAmigos() {
     <p class="sub">Elige tu nombre de atleta, comparte tu código y mira quién levanta más para su peso.</p>
     <div class="pie"><button class="btn btn-tinta" data-ha="unirse">Elegir mi nombre</button></div></article>`;
   const l = todos().sort((a, b) => (b.stats.t || 0) - (a.stats.t || 0)), pos = l.findIndex(x => x.soyYo) + 1, rec = (AM && AM.recibidas || []).length;
-  return `<button class="tarjeta h-amigos" data-ha="ranking"><div class="h-fila-tit"><b>${icoSvg('usuarios')} Ranking de amigos</b><span>${rec ? `<em class="h-punto">${rec}</em>` : ''}${l.length > 1 ? `Vas ${pos}° de ${l.length}` : 'Agrega amigos'} <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></div>
+  return `<button class="tarjeta h-amigos" data-ha="ranking"><div class="h-fila-tit"><b>${icoSvg('usuarios')} Ranking de amigos</b><span>${rec ? `<em class="h-punto">${rec}</em>` : ''}${l.length > 1 ? `Vas ${pos}° de ${l.length}` : 'Agrega amigos'} <svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></div>
     <ol class="h-podio">${l.slice(0, 3).map((a, i) => `<li class="${a.soyYo ? 'yo' : ''}"><span class="h-pos p${i + 1}">${i + 1}</span><b>${esc(a.alias)}</b>${insignia(titulo(a.stats.t || 0)[2], 'chica')}<em>${a.stats.t || 0}</em></li>`).join('')}</ol>
     ${l.length < 2 ? `<small class="h-ver">Tu código: <b>${esc((AM && AM.yo && AM.yo.codigo) || '…')}</b>. Compártelo para competir.</small>` : ''}</button>`;
 }
 
 // ---------- unirse ----------
 function hojaUnirse() {
-  abreHoja(`<h2>Tu nombre de atleta</h2><p class="sub">Así te verán tus amigos. Ellos ven tus puntajes, tus mejores marcas y cuántos días entrenas; nada más de la app.</p>
+  abreHoja(`<h2>Tu nombre de atleta</h2><p class="sub">Así te verán tus amigos. Ellos ven tus puntajes, tus mejores marcas y cuántos días entrenas. Tu peso solo lo ven si tú lo compartes.</p>
     <label class="campo"><span>Nombre</span><input id="auN" maxlength="24" placeholder="Ej: Anuar" value="${esc((G.amigos && G.amigos.alias) || '')}"></label>
     <div class="pie"><button class="btn btn-tinta" id="auOk">Listo</button></div>`, () => {
     $('auOk').onclick = () => { const n = $('auN').value.replace(/[<>]/g, '').trim(); if (n.length < 2) return $('auN').focus();
@@ -160,7 +160,7 @@ if (!window.Nativo) {
   N.cuentaConfiar = (id, v) => {
     if (!String(id).startsWith('amigos:')) return confiar(id, v);
     const a = JSON.parse(id.slice(7));
-    if (a.a === 'yo') { SIM.yo = SIM.yo || { codigo: 'K7QM2X', id: '1' }; SIM.yo.alias = a.alias; }
+    if (a.a === 'yo') { SIM.yo = SIM.yo || { codigo: 'K7QM2X', id: '1' }; SIM.yo.alias = a.alias; SIM.yo.stats = a.stats; }
     else if (a.a === 'agregar') { const f = falsos[a.codigo.toUpperCase()]; if (!f) SIM.aviso = 'No encontré a nadie con el código ' + a.codigo.toUpperCase() + '. Revísalo.';
       else if (!SIM.amigos.some(x => x.id === f.id)) { SIM.amigos.push(f); SIM.aviso = '¡Ahora tú y ' + f.alias + ' son amigos!'; } }
     else if (a.a === 'aceptar') { const r = SIM.recibidas.find(x => x.id === a.id); SIM.recibidas = SIM.recibidas.filter(x => x.id !== a.id);

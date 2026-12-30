@@ -206,17 +206,18 @@ function pinta() {
   $('saludo').textContent = vista === 'hechas' ? 'Lo que ya hiciste' : vista === 'ajustes' ? 'Ajustes' : vista === 'logros' ? 'Logros y premios' : vista === 'mente' ? 'Entrena tu memoria' : vista === 'gym' ? 'Gimnasio'
     : !p.length ? 'Todo al día' : atr ? (atr === 1 ? 'Se te pasó 1 cosa' : 'Se te pasaron ' + atr) : p.length === 1 ? 'Tienes 1 pendiente' : 'Tienes ' + p.length + ' pendientes';
   pintaPuntos();
+  { const c = cuentaDe(); $('bCuenta').classList.toggle('sin-cuenta', !c.conectada); $('bCuenta').setAttribute('aria-label', c.conectada ? 'Mi cuenta: ' + (c.correo || '') : 'Crear cuenta o entrar'); }
   if (vista === 'hoy') pintaHoy(); else if (vista === 'hechas') pintaHechas(); else if (vista === 'logros') pintaLogros();
   else if (vista === 'mente') pintaMente(); else if (vista === 'gym') pintaGym(); else pintaAjustes();
   revisarLogros();
 }
 
 const ICO = {
-  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-  rep: '<svg viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3M4 11V9.5a4 4 0 014-4h12M7 21.5l-3-3 3-3M20 13v1.5a4 4 0 01-4 4H4"/></svg>',
-  imp: '<svg viewBox="0 0 24 24"><path d="M12 3v11M12 19.5v.5"/></svg>',
-  reloj: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
-  luego: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  check: '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+  rep: '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V9.5A2.5 2.5 0 0 1 6.5 7h13M16.5 4l3 3-3 3M20 13v1.5a2.5 2.5 0 0 1-2.5 2.5h-13M7.5 20l-3-3 3-3"/></svg>',
+  imp: '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M12 19.5v.01"/></svg>',
+  reloj: '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  luego: '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -226,11 +227,13 @@ function alertaPermisos() {
   if (p.notis === false) return `<div class="alerta"><p><b>Los avisos están apagados</b>Sin ellos no te puedo recordar nada.</p><button data-perm="notis">Activar</button></div>`;
   if (p.exactas === false) return `<div class="alerta"><p><b>Falta permitir alarmas</b>Para avisarte a la hora exacta.</p><button data-perm="exactas">Permitir</button></div>`;
   if (D.aj.pantalla !== false && p.encima === false && pendientes().length && !localStorage.getItem('encima-no')) return `<div class="alerta"><p><b>Que el recordatorio salte en tu pantalla</b>Permite "mostrar encima de otras apps" para que aparezca aunque estés usando el celular.</p><button data-perm="encima">Permitir</button></div>`;
+  if (p.instalar === false && !localStorage.getItem('instalar-no')) return `<div class="alerta"><p><b>Actualizarme sola</b>Permite que instale mis actualizaciones. Solo se hace una vez.</p><button class="al-no" data-perm="instalar-no">Ahora no</button><button data-perm="instalar">Permitir</button></div>`;
+  if (p.encima === false && p.instalar !== undefined && !localStorage.getItem('reabrir-no')) return `<div class="alerta"><p><b>Abrirme sola al actualizarme</b>Permite "mostrar encima de otras apps". Solo se hace una vez.</p><button class="al-no" data-perm="reabrir-no">Ahora no</button><button data-perm="encima">Permitir</button></div>`;
   if (D.aj.pantalla !== false && p.completa === false) return `<div class="alerta"><p><b>Falta permitir pantalla completa</b>Para que el recordatorio aparezca con el celular bloqueado.</p><button data-perm="completa">Permitir</button></div>`;
   if (autoinicio() && !localStorage.getItem('auto-ok') && pendientes().length) return `<div class="alerta"><p><b>Para que te avise con la app cerrada</b>En tu celular hay que activar "Inicio automático" para Acuérdate.</p><button data-perm="auto">Activar</button></div>`;
   if (p.bateria === false && pendientes().length) return `<div class="alerta"><p><b>Que el celular no me apague</b>Algunos celulares cierran la app y los avisos no llegan.</p><button data-perm="bateria">Arreglar</button></div>`;
   if (cuentaDe().vencio && !cuentaDe().conectada) return `<div class="alerta"><p><b>Tu sesión terminó</b>Entra otra vez para que tus cosas se sigan guardando en la nube.</p><button data-perm="entrar">Entrar</button></div>`;
-  if (!cuentaDe().conectada && !localStorage.getItem('cuenta-no') && (D.tareas.length >= 2 || (G && G.ses && G.ses.length))) return `<div class="alerta"><p><b>Guarda tus cosas en una cuenta</b>Si cambias de celular o desinstalas la app, no pierdes nada.</p><button data-perm="cuenta">Crear</button></div>`;
+  if (!cuentaDe().conectada && !localStorage.getItem('cuenta-no')) return `<div class="alerta"><p><b>Guarda tus cosas en una cuenta</b>Si cambias de celular o desinstalas la app, no pierdes nada.</p><button data-perm="cuenta">Crear o entrar</button></div>`;
   return '';
 }
 
@@ -527,8 +530,10 @@ document.addEventListener('click', e => {
     if (ds.perm === 'notis') N.pedirNotis(); else if (ds.perm === 'exactas') N.abrirExactas();
     else if (ds.perm === 'cuenta') hojaCuenta('crear');
     else if (ds.perm === 'entrar') hojaCuenta('entrar');
-    else if (ds.perm === 'apk') { b.disabled = true; b.textContent = 'Bajando…'; N.instalarApk(); }
+    else if (ds.perm === 'apk') instalarApk(b);
     else if (ds.perm === 'encima') N.abrirEncima(); else if (ds.perm === 'completa') N.abrirCompleta();
+    else if (ds.perm === 'reabrir-no' || ds.perm === 'instalar-no') { localStorage.setItem(ds.perm, '1'); pinta(); }
+    else if (ds.perm === 'instalar') { if (N.abrirInstalar) N.abrirInstalar(); else N.abrirApp(); }
     else if (ds.perm === 'auto') { N.abrirAutoinicio && N.abrirAutoinicio(); localStorage.setItem('auto-ok', '1'); setTimeout(pintaAjustes, 800); }
     else N.abrirBateria();
   } else if (ds.aj) { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); usar(N.guardarAjustes(JSON.stringify({ [ds.aj]: v }))); }
@@ -538,6 +543,8 @@ document.addEventListener('change', e => {
 });
 $('bHechas').onclick = () => ir(vista === 'hechas' ? 'hoy' : 'hechas');
 $('bAjustes').onclick = () => ir(vista === 'ajustes' ? 'hoy' : 'ajustes');
+// perfil a un toque: sin cuenta abre directo crear/entrar; con cuenta abre la hoja "Mi cuenta"
+$('bCuenta').onclick = () => { const c = cuentaDe(); if (c.conectada) abreHoja(`<h2>Mi cuenta</h2>${tarjetaCuenta()}`); else hojaCuenta(c.correo ? 'entrar' : 'crear'); };
 $('bPuntos').onclick = () => ir(vista === 'logros' ? 'hoy' : 'logros');
 $('bMas').onclick = () => { if (vista === 'gym') { if (!G || !G.perfil) hojaPerfil(); else hojaMas(); } else { if (vista !== 'hoy') ir('hoy'); $('iCaptura').focus(); } };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => ir(b.dataset.tab));
@@ -721,19 +728,91 @@ document.addEventListener('click', e => {
 setInterval(() => { if (N.cuentaLlego && !document.hidden && N.cuentaLlego()) alNube({ llego: true }); }, 3000);
 
 // ---------- actualizaciones: la app se pone al día sola desde el servidor ----------
-let apkNueva = 0, recargar = false, ultRevision = 0;
-function revisarNube() { if (N.actualizar && Date.now() - ultRevision > 30 * 60000) { ultRevision = Date.now(); N.actualizar(); } }
+// Lo nuevo se baja por detrás mientras se usa la app:
+//  - pantalla (www): entra sola, sin cerrar la app, apenas la persona lleva 3 s quieta (o al salir de la app). Vuelve al mismo lugar.
+//  - APK: se baja con la barrita de arriba y se instala al abrir la app (o al volver tras 2 min fuera): eso sí la cierra y reabre.
+let apkNueva = 0, recargar = false, webLista = false, bajandoApk = false, ultRevision = 0;
+function revisarNube() { if (N.actualizar && !recargar && Date.now() - ultRevision > 20000) { ultRevision = Date.now(); N.actualizar(); } }
+// con la app abierta: cada toque revisa si hay algo nuevo (como mucho cada 20 s)
+document.addEventListener('pointerdown', revisarNube, { passive: true, capture: true });
+// barrita de arriba mientras baja una actualización
+const barraAct = (pct, txt) => { const b = $('barraAct'); b.hidden = false; b.querySelector('i').style.width = pct + '%'; if (txt) b.querySelector('span').textContent = txt; };
+const quitaBarra = () => { $('barraAct').hidden = true; };
+const arranque = $('arranque');
+let arrTope = 0;
+function entra() { clearTimeout(arrTope); if (arranque.hidden || arranque.classList.contains('fuera')) return; arranque.classList.add('fuera'); setTimeout(() => arranque.hidden = true, 300); }
+window.alProgreso = (i, n) => barraAct(Math.round(100 * i / n), 'Actualizando…');
 window.alActualizar = r => {
-  if (r.apk && r.apk !== apkNueva) { apkNueva = r.apk; if (libre()) pinta(); }
-  if (r.web) { recargar = true; sessionStorage.setItem('nota-act', r.nota || 'Ya tienes lo último'); }
+  if (r.apk) {
+    if (N.bajarApk) { if (+N.apkLista() !== r.apk && !bajandoApk) { bajandoApk = true; barraAct(0, 'Actualizando… 0%'); N.bajarApk(r.apk); } }
+    else if (r.apk !== apkNueva) { apkNueva = r.apk; if (libre()) pinta(); }   // APK vieja sin descarga por detrás: botón "Instalar"
+  }
+  if (r.web) { webLista = true; sessionStorage.setItem('nota-act', r.nota || 'Ya tienes lo último'); }
+  if (!bajandoApk) quitaBarra();
 };
-window.alInstalar = r => { if (r !== 'ok') toast(r); pinta(); };
-setInterval(() => { if (recargar && libre() && !document.hidden) location.reload(); }, 2000);
+window.alBajarApk = p => barraAct(p, `Actualizando… ${p}%`);
+window.alApkLista = ok => { bajandoApk = false; quitaBarra(); if (ok) toast('Actualización lista: se instala la próxima vez que abras la app'); };
+// Instala la APK que ya se bajó (al abrir o al volver tras 2 min fuera). Si falló hace poco, no insiste: queda el botón.
+function instalarLista() {
+  const v = N.apkLista ? +N.apkLista() : 0;
+  if (!v) return false;
+  if (puedeInstalar() !== true) { apkNueva = v; return false; }
+  const intento = JSON.parse(localStorage.getItem('apk-intento') || '{}');
+  if (intento.v === v && Date.now() - intento.t < 10 * 60000) { apkNueva = v; return false; }
+  localStorage.setItem('apk-intento', JSON.stringify({ v, t: Date.now() }));
+  arranque.hidden = false; arranque.classList.remove('fuera'); arranque.classList.add('con-progreso');
+  $('arrTxt').textContent = 'Instalando la versión nueva…'; $('arrBar').style.width = '100%';
+  clearTimeout(arrTope); arrTope = setTimeout(entra, 15000);
+  N.instalarApk();
+  return true;
+}
+window.alInstalar = r => { if (r === 'permiso') { entra(); abrirPermisoInstalar(); } else if (r !== 'ok') { toast(r); entra(); } pinta(); };
+// Android rechaza la actualización si Acuérdate no puede "instalar apps desconocidas": se pide antes
+const puedeInstalar = () => { try { return JSON.parse(N.permisos()).instalar; } catch (e) { return undefined; } };   // undefined: APK vieja, no sabe
+// sin el permiso, al tocar Instalar se abre directo el ajuste; al volver a la app se instala sola
+let instalarAlVolver = false;
+function abrirPermisoInstalar() {
+  instalarAlVolver = true; localStorage.setItem('instalar-ok', Date.now());
+  toast('Activa "Instalar apps desconocidas" para Acuérdate y vuelve');
+  if (N.abrirInstalar) N.abrirInstalar(); else N.abrirApp();   // (llamarlas sueltas no funciona en Android)
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (recargar && libre()) location.reload(); } else revisarNube();
+  if (document.hidden || !instalarAlVolver) return;
+  instalarAlVolver = false;
+  setTimeout(() => { if (puedeInstalar() !== false) N.instalarApk(); else toast('Sigue faltando el permiso para instalar'); }, 400);
 });
-setTimeout(revisarNube, 1500);
+function instalarApk(b) {
+  const p = puedeInstalar();
+  // APK vieja (no sabe si hay permiso): la primera vez abre el ajuste; si en 3 min no se instaló, lo vuelve a abrir
+  if (p === false || (p === undefined && !(Date.now() - (+localStorage.getItem('instalar-ok') || 0) < 3 * 60000))) return abrirPermisoInstalar();
+  if (b) { b.disabled = true; b.textContent = 'Bajando…'; }
+  N.instalarApk();
+}
+setInterval(() => { if (recargar && libre() && !document.hidden) location.reload(); }, 2000);   // cambios que llegaron de la cuenta
+// pantalla nueva con la app abierta: no interrumpe si está tocando, escribiendo, en un descanso, con un aviso a la vista o bajando la APK
+let ultToque = Date.now();
+['pointerdown', 'scroll', 'input'].forEach(t => document.addEventListener(t, () => { ultToque = Date.now(); }, { passive: true, capture: true }));
+const quieto = () => Date.now() - ultToque > 3000 && !$('iCaptura').value.trim() && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')
+  && $('aviso').hidden && !bajandoApk && !(typeof descanso !== 'undefined' && descanso);
+setInterval(() => { if (webLista && !document.hidden && libre() && quieto()) location.reload(); }, 1000);
+let ocultaDesde = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { ocultaDesde = Date.now(); if ((recargar || webLista) && libre()) location.reload(); return; }
+  const tras = ocultaDesde && Date.now() - ocultaDesde >= 2 * 60000;
+  ocultaDesde = 0;
+  if (!(tras && libre() && instalarLista())) revisarNube();
+});
+// al abrir no se espera a internet: si hay una APK ya bajada se instala; si no, se entra de una y se revisa por detrás
+if (!instalarLista()) {
+  entra();
+  if (N.actualizar && !sessionStorage.getItem('nota-act')) { ultRevision = Date.now(); N.actualizar(); }
+}
 if (sessionStorage.getItem('nota-act')) { const n = sessionStorage.getItem('nota-act'); sessionStorage.removeItem('nota-act'); setTimeout(() => toast('App actualizada: ' + n), 600); }
 
-ir('hoy');
+// al recargarse por una actualización vuelve a la misma sección y al mismo punto de la pantalla, no al inicio
+addEventListener('pagehide', () => { try { sessionStorage.setItem('lugar', JSON.stringify({ v: vista, y: scrollY })); } catch (e) { } });
+{ let l = null; try { l = JSON.parse(sessionStorage.getItem('lugar') || 'null'); } catch (e) { }
+  sessionStorage.removeItem('lugar');
+  ir(l && VISTAS[l.v] ? l.v : 'hoy');
+  if (l && l.y) requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, l.y))); }
 if (!localStorage.getItem('pidio')) { localStorage.setItem('pidio', '1'); try { if (JSON.parse(N.permisos()).notis === false) N.pedirNotis(); } catch (e) { } }

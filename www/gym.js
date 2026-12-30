@@ -68,11 +68,16 @@ const gUid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,
 
 // ---------- unidades ----------
 const LB = 2.20462;
-const gU = () => (G.perfil && G.perfil.u) || 'kg';
+let uVer = '';                                                 // unidad de la hoja que se está pintando (manda sobre la del perfil)
+const gU = () => uVer || (G.perfil && G.perfil.u) || 'kg';
+const conU = (u, f) => { const antes = uVer; uVer = u; try { return f(); } finally { uVer = antes; } };
+const uPesas = () => G.uUlt || gU();                           // la última que usaste al anotar pesas
+/* interruptor Kilos | Libras: cambia todas las series a la vez */
+const uniSel = u => `<div class="u-sel" role="group" aria-label="Unidad del peso">${[['kg', 'Kilos'], ['lb', 'Libras']].map(([k, t]) => `<button type="button" data-uni="${k}" aria-pressed="${u === k}">${t}</button>`).join('')}</div>`;
 const aU = kg => gU() === 'lb' ? kg * LB : kg;                 // kg → unidad que ves
 const deU = v => gU() === 'lb' ? v / LB : v;                   // lo que escribes → kg
 const gNum = n => (Math.round(n * 10) / 10).toString().replace(/\.0$/, '');
-const gPeso = kg => gNum(aU(kg)) + ' ' + gU();
+const gPeso = kg => gNum(aU(kg)).replace('.', ',') + ' ' + gU();
 const redondea = kg => gU() === 'lb' ? Math.round(kg * LB / 2.5) * 2.5 / LB : Math.round(kg / 1.25) * 1.25;
 const e1rm = (kg, r) => r <= 1 ? kg : kg * (1 + r / 30);       // Epley
 
@@ -212,15 +217,15 @@ function volumenSemana() {
 }
 
 // ---------- imágenes ----------
-const gImg = (id, i = 0) => EJI[id] && EJI[id].i > i ? `gym/img/${id}_${i}.webp` : '';
+const gImg = (id, i = 0) => EJI[id] && EJI[id].i > i ? `gym/img/${EJI[id].f || id}_${i}.webp` : '';
 const gFoto = (id, cls = '') => { const s = gImg(id); return s ? `<img class="${cls}" src="${s}" alt="" loading="lazy">` : `<span class="${cls} sin-foto" aria-hidden="true"></span>`; };
 
 // =====================================================================
 //  VISTA PRINCIPAL
 // =====================================================================
 /* la vista principal y el botón + están en gym-hoy.js */
-const ICO_PESA = '<svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>';
-const ICO_CORAZON = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/><path d="M8 12h2l1.5-2.5L13 14l1-2h2"/></svg>';
+const ICO_PESA = '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h1.5a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-1.5a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1z"/><path d="M18 7h1.5a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-1.5a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1z"/><path d="M7 12h10M2 10v4M22 10v4"/></svg>';
+const ICO_CORAZON = '<svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-8-4.8-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.2 12 20 12 20z"/><path d="M6.5 12.5H9l1.5-2.5 2.5 4.5 1.5-2h3"/></svg>';
 function rutinaCard(r, k) {
   const mus = [...new Set(r.ej.flatMap(id => EJI[id] ? EJI[id].m : []))].map(m => G_MUS[m]);
   return `<button class="g-rut" data-grut="${k}"><span class="g-rut-foto">${gFoto(r.ej[0])}</span><b>${esc(r.n)}</b>
@@ -286,10 +291,31 @@ function tarjetaPasos() {
   const ps = gPasosCache, hoy = ymd(Date.now()), pasos = pasosDe(hoy), meta = G.metas.pasos || 8000, pct = Math.min(100, pasos / meta * 100);
   if (pasos >= meta && ps.perm) setTimeout(() => premioUnaVez('pasos-' + hoy, 15, 'gPasos', 'Llegaste a tu meta de pasos'), 0);
   if (!ps.sensor) return '<p class="sub">Este celular no tiene contador de pasos.</p>';
-  if (!ps.perm) return `<div class="g-pasos-off"><p><b>Cuenta tus pasos</b><small>Con el celular encima, sin abrir la app.</small></p><button class="btn btn-tinta chico" data-g="pasos">Activar</button></div>`;
-  return `<span class="mini-anillo grande coral" style="--p:${pct}"><svg viewBox="0 0 24 24"><path d="M8 20c-1.5 0-2.5-1-2.5-2.6 0-2 1-3.4 2.6-3.4 1.4 0 2 1 2 2.6S9.4 20 8 20zM16 13c-1.5 0-2.5-1-2.5-2.6 0-2 1-3.4 2.6-3.4 1.4 0 2 1 2 2.6S17.4 13 16 13z"/></svg></span>
-    <p class="g-pasos-n"><b>${pasos.toLocaleString('es')}</b> / ${meta.toLocaleString('es')}<small>pasos hoy</small></p>
-    <p class="g-pasos-x"><b>${gNum(pasos * zancadaKm())} km</b><small>${kcalPasos(pasos)} kcal</small></p>`;
+  if (!ps.perm) return `<div class="g-pasos-off"><p><b>Cuenta tus pasos</b><small>Usa el contador de pasos del celular, el mismo de Samsung Health o Google Fit. No cuenta las sacudidas, solo cuando caminas.</small></p><button class="btn btn-tinta chico" data-g="pasos">Activar</button></div>`;
+  const sem = [...Array(7)].map((_, i) => { const d = ymd(Date.now() - (6 - i) * DIA); return [d, pasosDe(d)]; }), mx = Math.max(meta, ...sem.map(x => x[1]));
+  return `<button class="g-pasos-in" data-g="pasosHist" aria-label="Ver mis pasos por día">
+    <div class="g-pasos-top"><span class="mini-anillo grande coral" style="--p:${pct}">${icoSvg('pasos')}</span>
+      <p class="g-pasos-n"><b>${pasos.toLocaleString('es')}</b> / ${meta.toLocaleString('es')}<small>pasos hoy · ${gNum(pasos * zancadaKm())} km · ${kcalPasos(pasos)} kcal</small></p>
+      <svg class="ff g-pasos-fl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+    <div class="g-barras mini">${sem.map(([d, n]) => `<div class="${d === hoy ? 'hoy' : ''}"><i style="height:${Math.max(3, Math.round(n / mx * 100))}%" class="${n >= meta ? 'ok' : ''}"></i><small>${'DLMMJVS'[new Date(d + 'T12:00').getDay()]}</small></div>`).join('')}</div></button>`;
+}
+/* historial de pasos: día por día, con promedio, mejor día y cuántas veces llegaste a la meta */
+function pasosHist() {
+  gPasos();
+  const meta = G.metas.pasos || 8000, dias = gPasosCache.dias || {};
+  const lista = Object.keys(dias).filter(d => d <= ymd(Date.now())).sort().reverse();
+  const ult30 = [...Array(30)].map((_, i) => { const d = ymd(Date.now() - (29 - i) * DIA); return [d, dias[d] || 0]; });
+  const con = ult30.filter(x => x[1] > 0), prom = con.length ? Math.round(con.reduce((t, x) => t + x[1], 0) / con.length) : 0;
+  const mejor = lista.reduce((a, d) => dias[d] > (a ? dias[a] : 0) ? d : a, null), metas = ult30.filter(x => x[1] >= meta).length, mx = Math.max(meta, ...ult30.map(x => x[1]));
+  abrePanel('Mis pasos', `
+    <div class="cifras g-cifras"><div><b>${prom.toLocaleString('es')}</b><small>promedio al día (30 días)</small></div><div><b>${metas}</b><small>días que llegaste a ${meta.toLocaleString('es')}</small></div>
+      <div><b>${mejor ? dias[mejor].toLocaleString('es') : '–'}</b><small>${mejor ? 'tu mejor día: ' + fechaLarga(mejor).toLowerCase() : 'mejor día'}</small></div></div>
+    <div class="tarjeta g-barras treinta">${ult30.map(([d, n]) => `<div title="${fechaLarga(d)}: ${n}"><i style="height:${Math.max(2, Math.round(n / mx * 100))}%" class="${n >= meta ? 'ok' : ''}"></i></div>`).join('')}</div>
+    <p class="sub">Últimos 30 días. En rojo los días que llegaste a tu meta.</p>
+    <section class="grupo"><h3>Día por día</h3><ul class="lista">${lista.slice(0, 60).map(d => { const n = dias[d];
+      return `<li class="fila"><div class="txt"><b>${n.toLocaleString('es')} pasos</b><small>${fechaLarga(d)} · ${gNum(n * zancadaKm())} km · ${kcalPasos(n)} kcal</small></div>${n >= meta ? `<span class="m-pr-tag pasos">Meta</span>` : ''}</li>`; }).join('') || '<li class="sub">Todavía no hay pasos guardados. Lleva el celular contigo y vuelve más tarde.</li>'}</ul></section>
+    <p class="sub">Los cuenta el sensor de pasos del celular, que reconoce el ritmo de caminar y no cuenta las sacudidas. La app los guarda cada 15 minutos aunque esté cerrada, así cada paso queda en su día.</p>
+    <div class="pie"><button class="btn btn-claro" data-g="metas">Cambiar mi meta de pasos</button></div>`);
 }
 function gRefrescarPasos() { if (!G || !G.perfil || !$('gPasosCard')) return; gPasos(); $('gPasosCard').innerHTML = tarjetaPasos(); }
 const rutinaDe = k => k[0] === 'u' ? G.rut[+k.slice(1)] : G_RUT[+k.slice(1)];
@@ -314,7 +340,7 @@ function muestraPanel() {
   const p = pilaPanel[pilaPanel.length - 1], el = $('panel');
   if (!p) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
-  el.innerHTML = `<header class="p-top"><button class="ico" id="pAtras" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${p.titulo}</h2>${p.opciones.derecha || ''}</header><div class="p-cuerpo" id="pCuerpo">${typeof p.html === 'function' ? p.html() : p.html}</div>`;
+  el.innerHTML = `<header class="p-top"><button class="ico" id="pAtras" aria-label="Volver"><svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><h2>${p.titulo}</h2>${p.opciones.derecha || ''}</header><div class="p-cuerpo" id="pCuerpo">${typeof p.html === 'function' ? p.html() : p.html}</div>`;
   el.scrollTop = 0;
   $('pAtras').onclick = cierraPanel;
   if (p.alAbrir) p.alAbrir($('pCuerpo'));
@@ -354,6 +380,7 @@ function detalle(id, alElegir) {
   abrePanel(esc(e.n), `
     <div class="g-fotos">${e.i ? `<img id="dFoto" src="${gImg(id, 0)}" alt="${esc(e.n)}">` : '<span class="sin-foto grande"></span>'}${e.i > 1 ? '<span class="g-fase" id="dFase">Inicio</span>' : ''}</div>
     <div class="chips g-etqs"><span class="g-chip rojo">${e.m.map(x => G_MUS[x]).join(', ')}</span>${e.s.length ? `<span class="g-chip">También: ${e.s.map(x => G_MUS[x].toLowerCase()).join(', ')}</span>` : ''}<span class="g-chip">${G_EQ[e.e]}</span><span class="g-chip">${G_NIV[e.l]}</span></div>
+    ${typeof lineaMetaEj === 'function' && e.c !== 'estira' && e.c !== 'cardio' ? lineaMetaEj(id) : ''}
     ${alElegir ? `<button class="btn btn-tinta ancho" id="dElegir">${alElegir.texto || 'Agregar al entrenamiento'}</button>` : ''}
     ${sg.txt && e.c !== 'cardio' ? `<div class="g-sug"><b>Para la próxima</b>${esc(sg.txt)}</div>` : ''}
     ${e.t.length ? `<section class="grupo"><h3>Cómo hacerlo</h3><ol class="g-pasos">${e.t.map(x => `<li>${esc(x)}</li>`).join('')}</ol></section>`
@@ -375,6 +402,12 @@ function grafica(puntos, opc = {}) {
   const X = x => P + (x - x0) / Math.max(1, x1 - x0) * (W - 2 * P), Y = y => H - P - (y - y0) / Math.max(0.001, y1 - y0) * (H - 2 * P);
   const d = puntos.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
   const ult = puntos[puntos.length - 1];
+  if (opc.tocable) {   // cada punto se puede tocar: muestra el peso y la fecha de ese día (los puntos van en HTML para que no se deformen)
+    const txt = p => `<b>${gPeso(p[1])}</b> · ${fechaLarga(ymd(p[0])).toLowerCase()}`;
+    return `<figure class="g-graf toca"><div class="g-graf-area"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" class="linea"/></svg>
+      ${puntos.map((p, i) => `<button class="g-pt${i === puntos.length - 1 ? ' on' : ''}" style="left:${(X(p[0]) / W * 100).toFixed(2)}%;top:${(Y(p[1]) / H * 100).toFixed(2)}%" data-gpt="${esc(txt(p))}" aria-label="${gPeso(p[1])}, ${fechaLarga(ymd(p[0]))}"></button>`).join('')}</div>
+      <figcaption class="g-graf-dato" aria-live="polite">${txt(ult)}</figcaption><small class="g-graf-ayuda">Toca un punto para ver el peso de ese día</small></figure>`;
+  }
   return `<figure class="g-graf"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" class="linea"/>${puntos.map(p => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3"/>`).join('')}</svg>
     <figcaption><span>${gNum(aU(Math.min(...ys)))}</span><span>${opc.etiqueta || '1RM estimado'}: ${gPeso(ult[1])}</span><span>${gNum(aU(Math.max(...ys)))}</span></figcaption></figure>`;
 }
@@ -413,20 +446,22 @@ function pita() {
   toast('Descanso terminado: siguiente serie');
 }
 
-function pintaSesion() {
-  const a = G.activa; if (!a) return;
+function pintaSesion() { if (G.activa) conU(uPesas(), pintaSesionU); }
+function pintaSesionU() {
+  const a = G.activa;
   const anterior = id => (historia(id)[0] || {}).sets || [];
   $('sesion').innerHTML = `
     <header class="s-top">
-      <button class="ico" id="sMin" aria-label="Minimizar"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="ico" id="sMin" aria-label="Minimizar"><svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       <div><input id="sNom" value="${esc(a.nom)}" placeholder="Entrenamiento" maxlength="40"><span id="sReloj">${mmss((Date.now() - a.ini) / 1000)}</span></div>
       <button class="btn btn-rojo-lleno chico" id="sFin">Terminar</button>
     </header>
     <div class="s-cuerpo">
+      ${a.ej.length ? uniSel(gU()) : ''}
       ${a.ej.map((x, i) => { const e = EJI[x.id], ant = anterior(x.id), sg = sugerir(x.id), r = rango(e), todos = x.s.length && x.s.every(s => s.ok);
         return `<article class="s-ej" data-i="${i}">
           <header><button class="s-ej-tit" data-det="${x.id}">${gFoto(x.id, 'g-mini')}<span><b>${esc(e.n)}</b><small>${e.m.map(m => G_MUS[m]).join(', ')}${r ? `, ${r[0]}–${r[1]} reps` : ''}</small></span></button>
-            <button class="ico chico" data-quitar="${i}" aria-label="Quitar ejercicio"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+            <button class="ico chico" data-quitar="${i}" aria-label="Quitar ejercicio"><svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
           ${sg.txt ? `<p class="s-sug ${sg.sube ? 'sube' : ''}">${esc(sg.txt)}</p>` : ''}
           <table class="s-tabla"><thead><tr><th>Serie</th><th>Anterior</th><th>${gU()}</th><th>Reps</th><th></th></tr></thead><tbody>
           ${x.s.map((s, j) => { const p = ant[j], phKg = x.sg && x.sg.kg ? gNum(aU(x.sg.kg)) : p && p.kg ? gNum(aU(p.kg)) : '', phR = x.sg && x.sg.r ? x.sg.r : p ? p.r : '';
@@ -447,8 +482,9 @@ function pintaSesion() {
   tic();
 }
 
-function sesEvento(e) {
-  const a = G.activa; if (!a) return;
+function sesEvento(e) { if (G.activa) conU(uPesas(), () => sesEventoU(e)); }
+function sesEventoU(e) {
+  const a = G.activa;
   const b = e.target.closest('button');
   if (e.type === 'change' || e.type === 'input') {
     const t = e.target, k = t.dataset.kg || t.dataset.r; if (!k) { if (t.id === 'sNom') { a.nom = t.value.trim(); gGuardar(); } return; }
@@ -459,6 +495,7 @@ function sesEvento(e) {
   }
   if (!b) return;
   const ds = b.dataset;
+  if (ds.uni) { G.uUlt = ds.uni; gGuardar(); return pintaSesion(); }
   if (b.id === 'sMin') return minimizaSesion();
   if (b.id === 'sFin') return terminar();
   if (b.id === 'sAgregar') return biblioteca(id => { a.ej.push(nuevoEj(id)); gGuardar(); pilaPanel.length = 0; muestraPanel(); pintaSesion(); toast('Agregado'); }, 'Agregar ejercicio');
@@ -485,7 +522,7 @@ function sesEvento(e) {
 }
 
 function terminar() {
-  const a = G.activa, hechos = a.ej.map(x => Object.assign({}, x, { s: x.s.filter(s => s.ok && s.r > 0) })).filter(x => x.s.length);
+  const a = G.activa, hechos = a.ej.map(x => Object.assign({}, x, { s: x.s.filter(s => s.ok && s.r > 0).map(s => Object.assign({}, s, { u: uPesas() })) })).filter(x => x.s.length);
   if (!hechos.length && !(a.cardio && a.cardio.length)) return toast('Marca al menos una serie con ✓ o agrega cardio');
   const fin = Date.now(), min = Math.max(1, Math.round((fin - a.ini) / 60000));
   const prs = [];
@@ -652,24 +689,32 @@ function hojaPerfil() {
 }
 
 // ---------- progreso: peso corporal y marcas ----------
+/* Progreso: tu fuerza en cada ejercicio. Por ejercicio, la mejor serie de cada vez (1RM estimado) en una mini línea,
+   cuánto subiste desde la primera de esas veces y una flecha. El peso y los pasos tienen sus propias pantallas. */
 function progreso() {
-  const recs = {}; for (const s of G.ses) for (const e of s.ej || []) if (EJI[e.id]) { const m = mejorDe(e.id); if (m.e1) recs[e.id] = m; }
-  const ids = Object.keys(recs).sort((a, b) => recs[b].e1 - recs[a].e1);
-  const pesos = G.peso.map(([d, kg]) => [new Date(d + 'T12:00').getTime(), kg]);
-  const pasos7 = [...Array(7)].map((_, i) => { const d = ymd(Date.now() - (6 - i) * DIA); return [d, pasosDe(d)]; });
-  const maxP = Math.max(G.metas.pasos || 8000, ...pasos7.map(x => x[1]));
+  const ids = [...new Set(G.ses.flatMap(s => (s.ej || []).map(e => e.id)))].filter(id => EJI[id] && EJI[id].c !== 'estira' && EJI[id].c !== 'cardio');
+  const filas = ids.map(id => {
+    const h = historia(id).slice(0, 8).reverse();   // de vieja a nueva
+    const v = h.map(x => Math.max(...x.sets.map(z => z.kg > 0 ? e1rm(z.kg, z.r) : z.r)));
+    const conPeso = h.some(x => x.sets.some(z => z.kg > 0));
+    const mejor = h.length ? h[h.length - 1].sets.reduce((a, z) => (z.kg || 0) * (1 + z.r / 30) > (a.kg || 0) * (1 + a.r / 30) ? z : a) : null;
+    const dif = v.length > 1 && v[0] > 0 ? (v[v.length - 1] - v[0]) / v[0] * 100 : null;
+    return { id, h, v, conPeso, mejor, dif, ult: h.length ? h[h.length - 1].ses.ini : 0 };
+  }).filter(x => x.h.length).sort((a, b) => b.ult - a.ult);
+  const sube = filas.filter(x => x.dif > 1).length, baja = filas.filter(x => x.dif < -3).length, igual = filas.filter(x => x.dif != null).length - sube - baja;
+  const linea = v => { if (v.length < 2) return '<span class="pg-sin">1 vez</span>';
+    const W = 72, H = 26, mn = Math.min(...v), mx = Math.max(...v), X = i => 2 + i / (v.length - 1) * (W - 4), Y = y => H - 3 - (y - mn) / Math.max(0.001, mx - mn) * (H - 6);
+    return `<svg class="pg-linea" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${v.map((y, i) => X(i).toFixed(1) + ',' + Y(y).toFixed(1)).join(' ')}"/><circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="2.6"/></svg>`; };
+  const serie = z => z.kg > 0 ? `${gPeso(z.kg)} × ${z.r}` : `${z.r} reps`;
   abrePanel('Progreso', `
-    <section class="grupo"><h3>Peso corporal</h3>
-      <div class="tarjeta">${pesos.length ? `<p class="g-grande">${gPeso(pesos[pesos.length - 1][1])}</p>${grafica(pesos, { etiqueta: 'Hoy' })}` : '<p class="sub">Anota tu peso para ver cómo cambia.</p>'}
-      ${G.metas.peso ? `<p class="sub">Meta: ${gPeso(G.metas.peso)}. ${pesos.length ? 'Te faltan ' + gPeso(Math.abs(pesos[pesos.length - 1][1] - G.metas.peso)) + '.' : ''}</p>` : ''}
-      <div class="g-fila-in"><input id="gpPeso" type="number" inputmode="decimal" step="0.1" placeholder="Peso de hoy (${gU()})"><button class="btn btn-tinta" id="gpOk">Anotar</button></div>
-      <p class="sub">Pésate en las mismas condiciones (en la mañana, después del baño) y mira la tendencia, no el día a día.</p></div></section>
-    <section class="grupo"><h3>Pasos de la semana</h3><div class="tarjeta g-barras">${pasos7.map(([d, n]) => `<div><i style="height:${Math.round(n / maxP * 100)}%" class="${n >= (G.metas.pasos || 8000) ? 'ok' : ''}"></i><small>${'DLMMJVS'[new Date(d + 'T12:00').getDay()]}</small></div>`).join('')}</div></section>
-    <section class="grupo"><h3>Tus marcas</h3>${ids.length ? `<ul class="g-lista">${ids.map(id => `<li><button data-ej="${id}">${gFoto(id, 'g-mini')}<span><b>${esc(EJI[id].n)}</b><small>Mejor: ${gPeso(recs[id].kg)}${recs[id].r ? ' × ' + recs[id].r : ''}. 1RM estimado ${gPeso(recs[id].e1)}</small></span></button></li>`).join('')}</ul>` : '<p class="sub">Tus mejores pesos aparecerán aquí.</p>'}</section>`, c => {
-    $('gpOk').onclick = () => { const v = parseFloat($('gpPeso').value.replace(',', '.')); if (!(v > 20)) return $('gpPeso').focus();
-      const kg = deU(v); G.peso = G.peso.filter(z => z[0] !== ymd(Date.now())); G.peso.push([ymd(Date.now()), kg]); G.peso.sort((a, b) => a[0] < b[0] ? -1 : 1);
-      if (G.perfil) G.perfil.peso = kg; gGuardar(); cierraPanel(); progreso(); toast('Peso anotado'); };
-    const l = c.querySelector('.g-lista'); if (l) l.onclick = e => { const b = e.target.closest('[data-ej]'); if (b) detalle(b.dataset.ej); };
+    ${filas.length ? `<div class="cifras g-cifras"><div><b class="sube">${sube}</b><small>${sube === 1 ? 'ejercicio subió' : 'ejercicios subieron'}</small></div><div><b>${igual}</b><small>igual</small></div><div><b class="baja">${baja}</b><small>${baja === 1 ? 'bajó' : 'bajaron'}</small></div></div>
+    <p class="sub">Comparo tu mejor serie de la última vez con la de hace unas sesiones (hasta 8 veces atrás).</p>
+    <ul class="pg-lista">${filas.map(x => `<li><button data-ej="${x.id}">${gFoto(x.id, 'g-mini')}<span class="pg-txt"><b>${esc(EJI[x.id].n)}</b><small>Última vez: ${serie(x.mejor)} · ${fechaLarga(ymd(x.ult)).toLowerCase()}</small></span>
+      <span class="pg-der">${linea(x.v)}${x.dif != null ? `<em class="${x.dif > 1 ? 'sube' : x.dif < -3 ? 'baja' : ''}">${x.dif > 0 ? '+' : ''}${Math.round(x.dif)}%</em>` : ''}</span></button></li>`).join('')}</ul>`
+      : '<p class="sub">Anota tus series en el gym y aquí vas a ver, ejercicio por ejercicio, si estás subiendo.</p>'}
+    <div class="pie"><button class="btn btn-claro" data-c="peso">Mi peso</button><button class="btn btn-claro" data-g="pasosHist">Mis pasos</button></div>`, c => {
+    const l = c.querySelector('.pg-lista'); if (l) l.onclick = e => { const b = e.target.closest('[data-ej]'); if (b) detalle(b.dataset.ej); };
+    c.querySelector('[data-c="peso"]').onclick = () => pesoHist();
   });
 }
 
@@ -685,7 +730,7 @@ function metas() {
       <p class="sub">Un ritmo sano para bajar es entre 0,5% y 1% de tu peso por semana.</p></section>
     <section class="grupo"><h3>Marcas que quieres lograr</h3>
       ${m.marcas.length ? `<ul class="g-lista">${m.marcas.map((x, i) => { const best = mejorDe(x.id).kg, pct = Math.min(100, Math.round(best / x.kg * 100));
-        return `<li><div class="g-marca">${gFoto(x.id, 'g-mini')}<span><b>${esc(EJI[x.id].n)}: ${gPeso(x.kg)}</b><span class="barra"><i style="width:${pct}%"></i></span><small>${best >= x.kg ? '¡Lograda!' : 'Llevas ' + gPeso(best) + ', ' + pct + '%'}</small></span><button class="ico chico" data-qm="${i}" aria-label="Quitar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></li>`; }).join('')}</ul>` : ''}
+        return `<li><div class="g-marca">${gFoto(x.id, 'g-mini')}<span><b>${esc(EJI[x.id].n)}: ${gPeso(x.kg)}</b><span class="barra"><i style="width:${pct}%"></i></span><small>${best >= x.kg ? '¡Lograda!' : 'Llevas ' + gPeso(best) + ', ' + pct + '%'}</small></span><button class="ico chico" data-qm="${i}" aria-label="Quitar"><svg class="ff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></li>`; }).join('')}</ul>` : ''}
       <button class="enlace" id="mNueva">+ Agregar una marca</button></section>`;
   abrePanel('Metas', html, function montar(c) {
     c.onclick = e => {
@@ -774,10 +819,12 @@ function guia() {
 // ---------- eventos de la vista ----------
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.gpt != null) { const f = b.closest('.g-graf'); f.querySelectorAll('.g-pt').forEach(x => x.classList.toggle('on', x === b)); f.querySelector('.g-graf-dato').innerHTML = b.dataset.gpt; return; }
   if (b.closest('#sesion')) return;   // la sesión maneja lo suyo
   const g = b.dataset.g;
   if (g === 'perfil') hojaPerfil();
   else if (g === 'pasos') N.pedirPasos();
+  else if (g === 'pasosHist') pasosHist();
   else if (g === 'empezar' || g === 'continuar') { if (G.activa) abreSesion(); else hojaEmpezar(); }
   else if (g === 'vacio') empezar(null);
   else if (g === 'generar') { if (G.activa) abreSesion(); else generar(); }

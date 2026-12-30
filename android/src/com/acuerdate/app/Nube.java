@@ -87,7 +87,11 @@ public class Nube {
      * Revisa el servidor (se llama en segundo plano). Si hay pantalla nueva, la baja completa y la deja lista.
      * Devuelve {web: true si se instaló una pantalla nueva, nota, apk: versión del .apk nuevo o 0}.
      */
-    static JSONObject revisar(Context c) {
+    /** avisa cuántos archivos van bajando (para la pantalla de "Actualizando…") */
+    interface Progreso { void paso(int i, int n); }
+
+    static JSONObject revisar(Context c) { return revisar(c, null); }
+    static JSONObject revisar(Context c, Progreso prog) {
         JSONObject res = new JSONObject();
         try {
             JSONObject v = new JSONObject(new String(bajar(SERVIDOR + "version.json?t=" + System.currentTimeMillis()), "UTF-8"));
@@ -102,6 +106,7 @@ public class Nube {
                     String n = arch.getString(i); if (n.contains("..")) continue;
                     File f = new File(tmp, n); f.getParentFile().mkdirs();
                     try (FileOutputStream fo = new FileOutputStream(f)) { fo.write(bajar(SERVIDOR + n + "?v=" + web)); }
+                    if (prog != null) prog.paso(i + 1, arch.length());
                 }
                 File www = new File(c.getFilesDir(), "www"); borrar(www);
                 if (tmp.renameTo(www)) { prefs(c).edit().putInt("web", web).apply(); res.put("web", true); }
@@ -110,13 +115,64 @@ public class Nube {
         return res;
     }
 
-    /** Baja el .apk nuevo y abre la confirmación de Android para instalarlo encima (los datos se quedan). */
+    /** La APK se baja por detrás mientras se usa la app (files/apk/acuerdate-N.apk) y se instala la próxima vez que se abre. */
+    static File apkArchivo(Context c, int v) { return new File(c.getFilesDir(), "apk/acuerdate-" + v + ".apk"); }
+
+    /** Versión de la APK ya bajada y más nueva que la instalada (0 si no hay). Borra las que ya se instalaron. */
+    static int apkLista(Context c) {
+        File[] l = new File(c.getFilesDir(), "apk").listFiles();
+        if (l == null) return 0;
+        int mejor = 0;
+        for (File f : l) {
+            String n = f.getName();
+            if (!n.startsWith("acuerdate-") || !n.endsWith(".apk")) continue;   // las .part son descargas a medias
+            int v;
+            try { v = Integer.parseInt(n.substring(10, n.length() - 4)); } catch (Exception e) { continue; }
+            if (v > apkActual(c)) mejor = Math.max(mejor, v); else f.delete();
+        }
+        return mejor;
+    }
+
+    interface Avance { void va(int porcentaje); }
+
+    /** Baja la APK v por partes; solo queda con su nombre final si llegó completa. */
+    static boolean bajarApk(Context c, int v, Avance av) {
+        File dst = apkArchivo(c, v);
+        if (dst.isFile()) return true;
+        dst.getParentFile().mkdirs();
+        File parte = new File(dst.getPath() + ".part");
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(SERVIDOR + "Acuerdate.apk?t=" + System.currentTimeMillis()).openConnection();
+            h.setConnectTimeout(10000); h.setReadTimeout(60000); h.setUseCaches(false);
+            if (h.getResponseCode() != 200) return false;
+            long total = h.getContentLengthLong(), n = 0;
+            try (InputStream in = h.getInputStream(); OutputStream o = new FileOutputStream(parte)) {
+                byte[] b = new byte[65536]; int r, ult = -1;
+                while ((r = in.read(b)) > 0) {
+                    o.write(b, 0, r); n += r;
+                    if (total > 0) { int p = (int) (100 * n / total); if (p != ult) { ult = p; av.va(p); } }
+                }
+            }
+            if (total > 0 && n != total) { parte.delete(); return false; }
+            return parte.renameTo(dst);
+        } catch (Exception e) { parte.delete(); return false; }
+    }
+
+    /** Baja el .apk nuevo y lo instala encima (los datos se quedan). En Android 12+, si la app se instaló a sí misma
+     * la vez anterior, Android no pide confirmar; la primera vez sí. Al terminar, Receptor vuelve a abrir la app. */
     static String instalarApk(Activity a) {
         try {
-            byte[] apk = bajar(SERVIDOR + "Acuerdate.apk?t=" + System.currentTimeMillis());
+            if (!a.getPackageManager().canRequestPackageInstalls()) return "permiso";   // la pantalla abre el ajuste
+            int lista = apkLista(a);   // la que ya se bajó por detrás; si no hay, se baja ahora
+            byte[] apk;
+            if (lista > 0) { try (InputStream in = new FileInputStream(apkArchivo(a, lista))) { apk = leer(in); } }
+            else apk = bajar(SERVIDOR + "Acuerdate.apk?t=" + System.currentTimeMillis());
             PackageInstaller pi = a.getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             p.setAppPackageName(a.getPackageName());
+            if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            if (Build.VERSION.SDK_INT >= 34) p.setRequestUpdateOwnership(true);
+            prefs(a).edit().putLong("reabrir", System.currentTimeMillis()).commit();
             int id = pi.createSession(p);
             try (PackageInstaller.Session s = pi.openSession(id)) {
                 try (OutputStream o = s.openWrite("acuerdate.apk", 0, apk.length)) { o.write(apk); s.fsync(o); }
@@ -128,12 +184,18 @@ public class Nube {
         } catch (Exception e) { return "No se pudo bajar la actualización: " + e.getMessage(); }
     }
 
-    /** Android avisa aquí; si pide confirmación, se la mostramos a la persona. */
+    /** Android avisa aquí; si pide confirmación, se la mostramos a la persona; si falla, se lo decimos (antes fallaba callado). */
     public static class Resultado extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
-            if (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -99) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -99);
+            if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent confirmar = i.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirmar != null) { confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(confirmar); }
+            } else if (st != PackageInstaller.STATUS_SUCCESS) {
+                prefs(c).edit().remove("reabrir").apply();
+                String m = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                android.util.Log.w("Acuerdate", "instalar apk: estado " + st + " " + m);
+                android.widget.Toast.makeText(c, st == PackageInstaller.STATUS_FAILURE_ABORTED ? "Actualización cancelada" : "No se pudo instalar la actualización (" + st + "): " + m, android.widget.Toast.LENGTH_LONG).show();
             }
         }
     }

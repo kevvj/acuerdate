@@ -1,7 +1,7 @@
 {
- "web": 19,
- "apk": 13,
- "nota": "Imágenes de las cartas descargadas dentro de la app (se ven sin internet; arregla One Piece, que su página bloqueaba)",
+ "web": 46,
+ "apk": 17,
+ "nota": "Gym ronda 2: repetir último día, resumen semanal, rutina protegida",
  "archivos": [
   "alerta.css",
   "alerta.html",
@@ -17,6 +17,7 @@
   "gym-comida.js",
   "gym-cuerpo.js",
   "gym-hoy.js",
+  "gym-kevin.js",
   "gym.js",
   "index.html",
   "isla-demo.html",

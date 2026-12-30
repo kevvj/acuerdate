@@ -31,7 +31,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private WebView web;
     private String pendienteAbrir;
     private boolean listo;
-    private static final int DICTAR = 7;
+    private static final int DICTAR = 7, FOTO = 8;
+    private android.webkit.ValueCallback<android.net.Uri[]> alElegir;   // foto que está eligiendo la pantalla
 
     void barrasTema(String hex, boolean osc) {
         Window w = getWindow();
@@ -53,7 +54,16 @@ public class MainActivity extends Activity implements SensorEventListener {
         s.setAllowFileAccess(true);
         s.setTextZoom(100);
         web.addJavascriptInterface(new Puente(), "Nativo");
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            /** elegir una foto (reseñas): abre el selector del celular, sin pedir permisos */
+            @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<android.net.Uri[]> cb, FileChooserParams p) {
+                if (alElegir != null) alElegir.onReceiveValue(null);
+                alElegir = cb;
+                try { startActivityForResult(Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), "Elige una imagen"), FOTO); }
+                catch (Exception e) { alElegir = null; return false; }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String u) { boolean primera = !listo; listo = true; entregarAbrir(); if (primera) sincronizarAhora(); }
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest r) { return Nube.servir(MainActivity.this, r); }
@@ -109,6 +119,10 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == FOTO) {
+            if (alElegir != null) alElegir.onReceiveValue(res == RESULT_OK && data != null && data.getData() != null ? new android.net.Uri[]{ data.getData() } : null);
+            alElegir = null; return;
+        }
         if (req != DICTAR) return;
         String txt = "";
         if (res == RESULT_OK && data != null) {
@@ -158,13 +172,38 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface public void cuentaBorrar(final String clave) {
             enFondo("alCuenta", new Trabajo() { public JSONObject hacer() throws Exception { Cuenta.borrar(MainActivity.this, clave); return new JSONObject().put("ok", true).put("borrada", true); } });
         }
+        /** reseñas: manda el pedido a la API y responde con alResenas(pedido, json) */
+        @JavascriptInterface public void resenas(final int pedido, final String json) {
+            new Thread(new Runnable() { public void run() {
+                JSONObject r;
+                try { r = Cuenta.pedir(MainActivity.this, "POST", "resenas", new JSONObject(json)); }
+                catch (java.io.IOException e) { r = error("No hay conexión. Revisa tu internet."); }
+                catch (Exception e) { r = error(String.valueOf(e.getMessage())); }
+                final String s = r.toString();
+                runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window.alResenas && alResenas(" + pedido + "," + s + ")", null); } });
+            } }).start();
+        }
+        private JSONObject error(String t) { JSONObject r = new JSONObject(); try { r.put("error", t); } catch (Exception ignored) { } return r; }
         @JavascriptInterface public void cuentaSalir() { Cuenta.salir(MainActivity.this); }
         @JavascriptInterface public void cuentaSync() { sincronizarAhora(); }
         /** busca actualizaciones en segundo plano y avisa a la pantalla con alActualizar(json) */
         @JavascriptInterface public void actualizar() {
             new Thread(new Runnable() { public void run() {
-                final String r = Nube.revisar(MainActivity.this).toString();
+                final String r = Nube.revisar(MainActivity.this, new Nube.Progreso() { public void paso(final int i, final int n) {
+                    runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window.alProgreso && alProgreso(" + i + "," + n + ")", null); } });
+                } }).toString();
                 runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window.alActualizar && alActualizar(" + r + ")", null); } });
+            } }).start();
+        }
+        /** versión de la APK ya bajada por detrás (0 si no hay) */
+        @JavascriptInterface public int apkLista() { return Nube.apkLista(MainActivity.this); }
+        /** baja la APK por detrás y avisa el avance (alBajarApk) y el final (alApkLista) */
+        @JavascriptInterface public void bajarApk(final int v) {
+            new Thread(new Runnable() { public void run() {
+                final boolean ok = Nube.bajarApk(MainActivity.this, v, new Nube.Avance() { public void va(final int p) {
+                    runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window.alBajarApk && alBajarApk(" + p + ")", null); } });
+                } });
+                runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript("window.alApkLista && alApkLista(" + ok + ")", null); } });
             } }).start();
         }
         @JavascriptInterface public void instalarApk() {
@@ -264,6 +303,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                 o.put("bateria", pm.isIgnoringBatteryOptimizations(getPackageName()));
                 o.put("encima", Settings.canDrawOverlays(MainActivity.this));
                 o.put("completa", Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent());
+                o.put("instalar", getPackageManager().canRequestPackageInstalls());
             } catch (Exception ignored) { }
             return o.toString();
         }
@@ -294,6 +334,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         @JavascriptInterface public void abrirCompleta() {
             try { startActivity(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { abrirApp(); }
+        }
+        /** "Instalar apps desconocidas" para Acuérdate: sin esto Android rechaza las actualizaciones */
+        @JavascriptInterface public void abrirInstalar() {
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
             catch (Exception e) { abrirApp(); }
         }
         @JavascriptInterface public void pruebaPantalla() {
